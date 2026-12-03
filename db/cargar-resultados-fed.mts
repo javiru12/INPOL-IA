@@ -129,6 +129,13 @@ for (const { anio, eleccion, dir, archivo } of FUENTES) {
     totales.push({ seccion_id, anio, eleccion, lista_nominal: a.lista, votos_validos: validos, votos_nulos: a.nulos, total_votos: a.total })
   }
 
+  // En orden de sección: el índice único empieza por seccion_id y, insertando al azar, cada lote
+  // salta por todo el índice (en la nube eso saturó el disco). Ordenadas, lo recorren de corrido.
+  const porSeccion_id = (x: { seccion_id: string }, y: { seccion_id: string }) =>
+    x.seccion_id < y.seccion_id ? -1 : x.seccion_id > y.seccion_id ? 1 : 0
+  votos.sort(porSeccion_id)
+  totales.sort(porSeccion_id)
+
   await sql.begin(async (tx) => {
     await tx`delete from resultados_historicos where anio = ${anio} and eleccion = ${eleccion}`
     await tx`delete from resultados_seccion_totales where anio = ${anio} and eleccion = ${eleccion}`
