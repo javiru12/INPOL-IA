@@ -2,7 +2,7 @@
  * Carga resultados federales del INE (2018 y 2021) desde los CSV por casilla
  * (`*_CAS.csv`), agregados a sección.
  *
- *   npx tsx --env-file=.env.local db/cargar-resultados-fed.mts "<carpeta con 2018/ y 2021/>"
+ *   npx tsx --env-file=.env.local db/cargar-resultados-fed.mts "<carpeta con 2018/ y 2021/>" [2018-presidente]
  *
  * Mismo formato que 2015 y 2024: una fila por sección/año/elección/partido (sin los de
  * 0 votos) y los totales en `resultados_seccion_totales`. Catálogo global, sin tenant_id.
@@ -13,8 +13,8 @@ import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { insertaLotes } from './cartografia-util'
 
-const [carpeta] = process.argv.slice(2)
-if (!carpeta) throw new Error('Uso: cargar-resultados-fed.mts <carpeta>')
+const [carpeta, solo] = process.argv.slice(2)
+if (!carpeta) throw new Error('Uso: cargar-resultados-fed.mts <carpeta> [anio-eleccion]')
 
 const FEDERALES = 'Resultados Federales'
 const FUENTES = [
@@ -57,6 +57,7 @@ const cargaSecciones = async () =>
 type Acum = { votos: Map<string, number>; noReg: number; nulos: number; total: number; lista: number; mun: string }
 
 for (const { anio, eleccion, dir, archivo } of FUENTES) {
+  if (solo && solo !== `${anio}-${eleccion}`) continue
   const base = join(carpeta, String(anio), FEDERALES, dir)
   const ruta = [join(base, dir, archivo), join(base, archivo)].find(existsSync)
   if (!ruta) { console.log(`  ${anio} ${eleccion}: no encontré ${archivo}`); continue }
