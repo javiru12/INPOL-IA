@@ -1,9 +1,7 @@
 import 'server-only'
 import { conTenant, sinTenant } from '@/lib/db'
+import { eleccionDe } from '@/lib/elecciones'
 
-/** Elección de referencia: es la única con resultados cargados hoy. */
-const ANIO = 2015
-const ELECCION = 'gobernador'
 
 export const POR_PAGINA = 30
 
@@ -14,6 +12,8 @@ export type FiltrosTerritorio = {
   distrito?: string
   orden?: Orden
   pagina?: number
+  /** Clave de `ELECCIONES`; sin ella, la más reciente. */
+  eleccion?: string
 }
 
 export type FilaSeccion = {
@@ -60,8 +60,12 @@ export async function listarSecciones(
 ) {
   const pagina = Math.max(1, f.pagina ?? 1)
   const salto = (pagina - 1) * POR_PAGINA
+  const { anio: ANIO, eleccion: ELECCION } = eleccionDe(f.eleccion)
 
   return conTenant(tenantId, async (tx) => {
+    // 2015 conserva su lista nominal de siempre; las demás traen la suya en el acta.
+    const lista = ANIO === 2015 ? tx`s.lista_nominal` : tx`r.lista_nominal`
+
     const previas = tx`
       with pet as (
         select p.seccion_id,
@@ -98,14 +102,14 @@ export async function listarSecciones(
     // La participación es votos emitidos sobre lista nominal de la misma
     // fila del INE; `secciones.lista_nominal` es copia de ese mismo dato.
     const participacion = tx`
-      round(100.0 * r.total_votos / nullif(s.lista_nominal, 0), 1)::float8`
+      round(100.0 * r.total_votos / nullif(${lista}, 0), 1)::float8`
 
     const orden =
       f.orden === 'lista'
-        ? tx`order by s.lista_nominal desc nulls last, s.clave`
+        ? tx`order by ${lista} desc nulls last, s.clave`
         : f.orden === 'participacion'
           ? tx`order by ${participacion} desc nulls last, s.clave`
-          : tx`order by coalesce(pet.n, 0) desc, s.lista_nominal desc nulls last, s.clave`
+          : tx`order by coalesce(pet.n, 0) desc, ${lista} desc nulls last, s.clave`
 
     const [filas, [indicadores]] = await Promise.all([
       tx<FilaSeccion[]>`
@@ -114,7 +118,7 @@ export async function listarSecciones(
                s.clave,
                m.nombre as municipio,
                d.clave as distrito,
-               s.lista_nominal,
+               ${lista} as lista_nominal,
                coalesce(pet.n, 0) as peticiones,
                coalesce(ciu.n, 0) as ciudadanos,
                ${participacion} as participacion,
@@ -127,7 +131,7 @@ export async function listarSecciones(
         ${previas}
         select count(*)::int as secciones,
                count(*) filter (where coalesce(pet.n, 0) > 0)::int as con_peticiones,
-               coalesce(sum(s.lista_nominal), 0)::int as lista_nominal,
+               coalesce(sum(${lista}), 0)::int as lista_nominal,
                coalesce(sum(coalesce(pet.n, 0)), 0)::int as peticiones,
                coalesce(max(coalesce(pet.n, 0)), 0)::int as maximo_peticiones
         ${desde} ${donde}`,
@@ -178,9 +182,11 @@ export async function seccionesPrioritarias(
  * hay nada del cliente aquí, así que va por `sinTenant`.
  */
 export async function participacionPorDistrito(estadoId: string, f: FiltrosTerritorio) {
+  const { anio: ANIO, eleccion: ELECCION } = eleccionDe(f.eleccion)
+  const lista = ANIO === 2015 ? sinTenant`s.lista_nominal` : sinTenant`r.lista_nominal`
   return sinTenant<{ etiqueta: string; valor: number }[]>`
     select 'Distrito ' || d.clave as etiqueta,
-           round(100.0 * sum(r.total_votos) / nullif(sum(s.lista_nominal), 0), 1)::float8 as valor
+           round(100.0 * sum(r.total_votos) / nullif(sum(${lista}), 0), 1)::float8 as valor
     from distritos d
     join secciones s on s.distrito_local_id = d.id
     join municipios m on m.id = s.municipio_id

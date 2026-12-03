@@ -10,6 +10,7 @@ import {
   POR_PAGINA,
   type Orden,
 } from './consultas'
+import { ELECCIONES, eleccionDe } from '@/lib/elecciones'
 import { Pagina, Indicador, Vacio } from '@/components/pagina'
 import { Filtros, Paginador } from '@/components/filtros'
 import { ParticipacionPorDistrito } from './grafica'
@@ -105,9 +106,12 @@ export default async function Territorio({
   const filtros = {
     municipio: texto(sp.municipio),
     distrito: texto(sp.distrito),
+    eleccion: texto(sp.eleccion),
     orden,
     pagina: Number(texto(sp.pagina) ?? 1) || 1,
   }
+
+  const eleccion = eleccionDe(filtros.eleccion)
 
   // Sin estado asignado no hay territorio que enseñar: antes de esto, un
   // cliente de Chihuahua veía las secciones de Nuevo León.
@@ -150,10 +154,16 @@ export default async function Territorio({
   return (
     <Pagina
       titulo="Territorio"
-      descripcion="Sección por sección: lo que pide la gente contra cómo votó en 2015"
+      descripcion={`Sección por sección: lo que pide la gente contra cómo votó · ${eleccion.etiqueta}`}
     >
       <Filtros
         selectores={[
+          {
+            nombre: 'eleccion',
+            etiqueta: 'Elección',
+            vacio: `Elección: ${ELECCIONES[0].etiqueta}`,
+            opciones: ELECCIONES.map((e) => ({ valor: e.clave, etiqueta: e.etiqueta })),
+          },
           { nombre: 'municipio', etiqueta: 'Municipio', opciones: catalogos.municipios },
           { nombre: 'distrito', etiqueta: 'Distrito local', opciones: catalogos.distritos },
         ]}
@@ -176,7 +186,7 @@ export default async function Territorio({
           pie={filtros.municipio ?? 'Nuevo León, los 51 municipios'}
         />
         <Indicador
-          etiqueta="Lista nominal 2015"
+          etiqueta={`Lista nominal ${eleccion.anio}`}
           valor={ind.lista_nominal}
           pie="Corte del INE de esa elección, no el padrón de hoy"
         />
@@ -199,7 +209,7 @@ export default async function Territorio({
           {ind.peticiones === 0 && (
             <p className="border-b border-[var(--color-borde)] bg-[var(--color-superficie-2)] px-4 py-2 text-[var(--text-menuda)] text-[var(--color-tinta-2)]">
               Todavía no hay peticiones ligadas a una sección. Mientras tanto, el padrón y los
-              resultados de 2015 ya sirven para decidir por dónde empezar.
+              resultados de {eleccion.anio} ya sirven para decidir por dónde empezar.
             </p>
           )}
           <Tabla>
@@ -209,10 +219,10 @@ export default async function Territorio({
                   resultado de una elección de hace once años. Sin
                   decirlo, se leen como si fueran la misma foto. */}
               <tr className="grupos">
-                <th colSpan={3}>Territorio · INE 2015</th>
-                <th>Padrón · INE 2015</th>
+                <th colSpan={3}>Territorio · INE 2023</th>
+                <th>Padrón · INE {eleccion.anio}</th>
                 <th colSpan={2}>Operación · hoy</th>
-                <th colSpan={2}>Elección · gubernatura 2015</th>
+                <th colSpan={2}>Elección · {eleccion.etiqueta}</th>
                 <th />
               </tr>
               <tr>
@@ -352,7 +362,7 @@ export default async function Territorio({
               Participación histórica por distrito
             </h2>
             <p className="mt-0.5 text-[var(--text-menuda)] text-[var(--color-tinta-3)]">
-              Votos emitidos sobre lista nominal · gubernatura 2015
+              Votos emitidos sobre lista nominal · {eleccion.etiqueta}
             </p>
           </div>
           {porDistrito.length ? (

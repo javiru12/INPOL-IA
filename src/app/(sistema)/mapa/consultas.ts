@@ -2,6 +2,7 @@ import 'server-only'
 import { edadSql } from '@/lib/edades-sql'
 import { RANGOS } from '@/lib/edades'
 import { conTenant, sinTenant } from '@/lib/db'
+import type { Eleccion } from '@/lib/elecciones'
 
 export type Metrica =
   | 'peticiones'
@@ -12,10 +13,10 @@ export type Metrica =
 
 export const METRICAS: { valor: Metrica; etiqueta: string; unidad: string; ayuda: string }[] = [
   { valor: 'peticiones', etiqueta: 'Peticiones capturadas', unidad: 'peticiones', ayuda: 'Demanda ciudadana levantada por la estructura' },
-  { valor: 'ganador', etiqueta: 'Fuerza más votada 2015', unidad: 'votos', ayuda: 'Quién ganó la elección de gobernador en cada zona' },
-  { valor: 'margen', etiqueta: 'Competitividad 2015', unidad: 'puntos de margen', ayuda: 'Distancia entre el primero y el segundo lugar' },
-  { valor: 'participacion', etiqueta: 'Participación 2015', unidad: '% de participación', ayuda: 'Votos emitidos sobre lista nominal' },
-  { valor: 'lista_nominal', etiqueta: 'Lista nominal 2015', unidad: 'electores', ayuda: 'Corte del INE de esa elección, no el padrón de hoy' },
+  { valor: 'ganador', etiqueta: 'Fuerza más votada', unidad: 'votos', ayuda: 'Quién obtuvo más votos en cada zona en la elección elegida' },
+  { valor: 'margen', etiqueta: 'Competitividad', unidad: 'puntos de margen', ayuda: 'Distancia entre el primero y el segundo lugar' },
+  { valor: 'participacion', etiqueta: 'Participación', unidad: '% de participación', ayuda: 'Votos emitidos sobre lista nominal' },
+  { valor: 'lista_nominal', etiqueta: 'Lista nominal', unidad: 'electores', ayuda: 'Corte del INE de esa elección, no el padrón de hoy' },
 ]
 
 export type Ambito = 'municipio' | 'distrito'
@@ -52,6 +53,7 @@ export async function regionesConDatos(
   tenantId: string,
   estadoId: string | null,
   ambito: Ambito,
+  eleccion: Eleccion,
 ): Promise<FilaRegion[]> {
   // La cartografía es pública, pero cada cliente solo ve la de su estado.
   if (!estadoId) return []
@@ -74,7 +76,7 @@ export async function regionesConDatos(
       select b.clave, r.partido, sum(r.votos)::int as votos
       from base b
       join resultados_historicos r on r.seccion_id = b.seccion_id
-      where r.anio = 2015 and r.eleccion = 'gobernador'
+      where r.anio = ${eleccion.anio} and r.eleccion = ${eleccion.eleccion}
       group by 1, 2
     ),
     ordenados as (
@@ -86,11 +88,11 @@ export async function regionesConDatos(
       select b.clave,
              min(b.nombre) as nombre,
              count(*)::int as secciones,
-             sum(b.lista_nominal)::int as lista_nominal,
+             sum(${eleccion.anio === 2015 ? sinTenant`b.lista_nominal` : sinTenant`t.lista_nominal`})::int as lista_nominal,
              coalesce(sum(t.total_votos), 0)::int as votos_totales
       from base b
       left join resultados_seccion_totales t
-        on t.seccion_id = b.seccion_id and t.anio = 2015 and t.eleccion = 'gobernador'
+        on t.seccion_id = b.seccion_id and t.anio = ${eleccion.anio} and t.eleccion = ${eleccion.eleccion}
       group by b.clave
     )
     select t.clave,

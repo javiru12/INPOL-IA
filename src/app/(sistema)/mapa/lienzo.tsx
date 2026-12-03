@@ -13,9 +13,10 @@ type Props = {
   regiones: FilaRegion[]
   metrica: Metrica
   unidad: string
+  anio: number
 }
 
-export function LienzoMapa({ archivo, regiones, metrica, unidad }: Props) {
+export function LienzoMapa({ archivo, regiones, metrica, unidad, anio }: Props) {
   const [geo, setGeo] = useState<FeatureCollection<Geometry, Region> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [activa, setActiva] = useState<string | null>(null)
@@ -41,7 +42,7 @@ export function LienzoMapa({ archivo, regiones, metrica, unidad }: Props) {
     for (const r of regiones) {
       const detalle: [string, string][] = [
         ['Secciones', cifra(r.secciones)],
-        ['Lista nominal 2015', cifra(r.lista_nominal)],
+        [`Lista nominal ${anio}`, cifra(r.lista_nominal)],
       ]
 
       if (metrica === 'peticiones') {
@@ -84,7 +85,7 @@ export function LienzoMapa({ archivo, regiones, metrica, unidad }: Props) {
       }
     }
     return mapa
-  }, [regiones, metrica])
+  }, [regiones, metrica, anio])
 
   const formato = useMemo(() => {
     if (metrica === 'participacion') return (v: number) => `${v.toFixed(1)}%`
@@ -131,13 +132,13 @@ export function LienzoMapa({ archivo, regiones, metrica, unidad }: Props) {
         leyenda={metrica !== 'ganador'}
         altura={430}
       />
-      {metrica === 'ganador' && <LeyendaPartidos regiones={regiones} />}
+      {metrica === 'ganador' && <LeyendaPartidos regiones={regiones} anio={anio} />}
     </div>
   )
 }
 
 /** Identidad por color + nombre, nunca por color solo. */
-function LeyendaPartidos({ regiones }: { regiones: FilaRegion[] }) {
+function LeyendaPartidos({ regiones, anio }: { regiones: FilaRegion[]; anio: number }) {
   const conteo = new Map<string, number>()
   for (const r of regiones) {
     if (!r.ganador) continue
@@ -147,7 +148,7 @@ function LeyendaPartidos({ regiones }: { regiones: FilaRegion[] }) {
 
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-      <span className="rotulo">Ganó en 2015</span>
+      <span className="rotulo">Ganó en {anio}</span>
       {ordenados.map(([partido, n]) => (
         <span key={partido} className="flex items-center gap-1.5 text-[var(--text-menuda)]">
           <span

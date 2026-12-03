@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { tenantDeLaPeticion } from '@/lib/sesion'
+import { ELECCIONES, eleccionDe } from '@/lib/elecciones'
 import { regionesConDatos, METRICAS, type Metrica, type Ambito } from './consultas'
 import { LienzoMapa } from './lienzo'
 import { Pagina, Indicador } from '@/components/pagina'
@@ -34,7 +35,8 @@ export default async function MapaTerritorial({
   const metrica: Metrica =
     (METRICAS.find((m) => m.valor === texto(sp.metrica))?.valor as Metrica) ?? 'peticiones'
 
-  const regiones = await regionesConDatos(tenant.id, tenant.estado_id, ambito)
+  const eleccion = eleccionDe(texto(sp.eleccion))
+  const regiones = await regionesConDatos(tenant.id, tenant.estado_id, ambito, eleccion)
   const definicion = METRICAS.find((m) => m.valor === metrica)!
   const capa = AMBITOS.find((a) => a.valor === ambito)!
 
@@ -61,7 +63,7 @@ export default async function MapaTerritorial({
   })
 
   const enlace = (cambios: Record<string, string>) => {
-    const p = new URLSearchParams({ ambito, metrica, ...cambios })
+    const p = new URLSearchParams({ ambito, metrica, eleccion: eleccion.clave, ...cambios })
     return `/mapa?${p.toString()}`
   }
 
@@ -85,6 +87,24 @@ export default async function MapaTerritorial({
         </div>
       }
     >
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-[var(--text-menuda)]">
+        <span className="rotulo">Elección</span>
+        <span className="flex flex-wrap gap-1.5">
+          {ELECCIONES.map((e) => (
+            <Link
+              key={e.clave}
+              href={enlace({ eleccion: e.clave })}
+              aria-current={eleccion.clave === e.clave ? 'true' : undefined}
+              className={`boton !h-7 !px-2.5 text-[var(--text-menuda)] ${
+                eleccion.clave === e.clave ? 'boton-primario' : 'boton-neutro'
+              }`}
+            >
+              {e.etiqueta}
+            </Link>
+          ))}
+        </span>
+      </div>
+
       <nav aria-label="Métrica" className="mb-3 flex flex-wrap gap-1.5">
         {METRICAS.map((m) => (
           <Link
@@ -108,14 +128,14 @@ export default async function MapaTerritorial({
         />
         <Indicador etiqueta="Peticiones" valor={totales.peticiones} tono="dato" pie="En todo el territorio" />
         <Indicador
-          etiqueta="Lista nominal 2015"
+          etiqueta={`Lista nominal ${eleccion.anio}`}
           valor={totales.lista}
           pie="Corte del INE de esa elección"
         />
         <Indicador
-          etiqueta="Participación 2015"
+          etiqueta={`Participación ${eleccion.anio}`}
           valor={`${participacionGlobal}%`}
-          pie="Elección de gobernador"
+          pie={eleccion.etiqueta}
         />
       </div>
 
@@ -125,6 +145,7 @@ export default async function MapaTerritorial({
           regiones={regiones}
           metrica={metrica}
           unidad={definicion.unidad}
+          anio={eleccion.anio}
         />
 
         <section className="panel overflow-clip">
@@ -137,7 +158,7 @@ export default async function MapaTerritorial({
                 <tr>
                   <th>{ambito === 'municipio' ? 'Municipio' : 'Distrito'}</th>
                   {metrica === 'ganador' ? (
-                    <th>Ganó 2015</th>
+                    <th>Ganó {eleccion.anio}</th>
                   ) : (
                     <th className="num">{definicion.etiqueta}</th>
                   )}
