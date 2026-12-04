@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation'
+import { headers } from 'next/headers'
+import Link from 'next/link'
 import type { Metadata } from 'next'
 import { leerSesion, tenantDeLaPeticion } from '@/lib/sesion'
 import { Formulario } from './formulario'
@@ -11,6 +13,14 @@ export default async function Entrar() {
   const tenant = await tenantDeLaPeticion()
   if (!tenant) redirect('/plaza')
   if (await leerSesion()) redirect('/')
+
+  // Si la plaza viene fijada por el subdominio (monterrey.inpol.mx), elegir otra
+  // en /plaza no cambiaría nada: el botón de regreso solo sirve cuando se entra
+  // por la dirección general y la plaza se recuerda en el navegador.
+  const host = ((await headers()).get('host') ?? '').split(':')[0]
+  const partes = host.split('.')
+  const esIP = /^\d{1,3}(\.\d{1,3}){3}$/.test(host)
+  const porSubdominio = !esIP && partes.length > 1 && !['www', 'admin'].includes(partes[0]) && partes[0] !== 'localhost'
 
   return (
     <main className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
@@ -40,7 +50,15 @@ export default async function Entrar() {
           <div className="lg:hidden">
             <Marca />
           </div>
-          <p className="rotulo mt-10 lg:mt-0">{tenant.nombre_corto ?? tenant.nombre}</p>
+          {!porSubdominio && (
+            <Link
+              href="/plaza"
+              className="mt-8 inline-flex items-center gap-1.5 text-[var(--text-menuda)] text-[var(--color-tinta-2)] transition-colors hover:text-[var(--color-tinta)] lg:mt-0"
+            >
+              <span aria-hidden="true">←</span> Cambiar de plaza
+            </Link>
+          )}
+          <p className={`rotulo ${porSubdominio ? 'mt-10 lg:mt-0' : 'mt-4'}`}>{tenant.nombre_corto ?? tenant.nombre}</p>
           <h2 className="mt-1.5 text-[var(--text-titulo)]">Entrar al sistema</h2>
           <Formulario />
         </div>
