@@ -3,7 +3,7 @@
  * administrador y un administrador, y los catálogos base copiados de la plaza modelo.
  * Cada plaza solo ve la cartografía, los mapas y los resultados de su estado.
  *
- *   npx tsx --env-file=.env.local db/alta-plazas.mts [clave INE de estado…]
+ *   npx tsx --env-file=.env.local db/alta-plazas.mts [clave INE de estado… | NA]
  *
  * Sin argumentos hace los 32 estados. Se puede correr de nuevo sin duplicar: lo que ya
  * existe no se toca. NO modifica las plazas que ya existen (monterrey, chihuahua).
@@ -32,7 +32,7 @@ const ACENTOS = ['#714a85', '#2a6690', '#2f7d6b', '#b25e2c', '#8a3f5e', '#4a5fa3
 const slug = (n: string) =>
   n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
-const pedidos = process.argv.slice(2).map((c) => c.padStart(2, '0'))
+const pedidos = process.argv.slice(2).map((c) => (c.toUpperCase() === 'NA' ? 'NA' : c.padStart(2, '0')))
 const [modelo] = await sql`select id from tenants where clave = ${MODELO}`
 if (!modelo) throw new Error(`No existe la plaza modelo "${MODELO}"`)
 
@@ -46,6 +46,32 @@ const columnas = async (tabla: string) =>
              where table_schema = 'public' and table_name = ${tabla}
                and column_name not in ('id', 'tenant_id', 'creado_en', 'creado_por', 'actualizado_en', 'actualizado_por')
              order by ordinal_position`).map((r) => r.column_name as string)
+
+// Plaza nacional: administración, sin estado propio. Ve todos los estados y puede segmentar.
+if (pedidos.includes('NA') || !pedidos.length) {
+  const [tn] = await sql`
+    insert into tenants (clave, nombre, nombre_corto, color_acento, licencia_inicia, licencia_vence, estado_id)
+    values ('nacional', 'INPOL Nacional', 'Nacional', '#714a85', current_date, current_date + interval '1 year', null)
+    on conflict (clave) do update set nombre = excluded.nombre
+    returning id`
+  await sql`select set_config('app.tenant_id', ${tn.id}, false)`
+  const [{ n: cn }] = await sql`select count(*)::int n from campanias where tenant_id = ${tn.id}`
+  if (!cn) {
+    await sql`
+      insert into campanias (tenant_id, nombre, tipo, fecha_inicia, fecha_termina, fecha_jornada)
+      values (${tn.id}, 'Administración Nacional 2026', 'gestión', current_date, current_date + interval '8 months', current_date + interval '8 months')`
+  }
+  for (const [perfil, nom, ape, usuario] of [
+    ['super_admin', 'Gerardo', 'García', 'gerardo'],
+    ['admin', 'Patricia', 'Aguirre', 'patricia'],
+  ] as const) {
+    await sql`
+      insert into usuarios (tenant_id, perfil_clave, nombre, apellido_paterno, correo, contrasena_hash)
+      values (${tn.id}, ${perfil}, ${nom}, ${ape}, ${usuario + '@nacional.inpol.mx'}, ${hash})
+      on conflict (tenant_id, correo) do nothing`
+  }
+  console.log('  NA Nacional              → nacional             (sin estado: ve todos y segmenta)')
+}
 
 let hechas = 0
 for (const [clave, nombre] of Object.entries(ESTADOS)) {

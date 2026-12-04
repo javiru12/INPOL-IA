@@ -183,3 +183,77 @@ export async function coberturaNacional() {
     group by e.clave, e.nombre
     order by e.nombre`
 }
+
+/**
+ * Vista nacional: una fila por estado, con la misma forma que `regionesConDatos`,
+ * para pintar el mapa de México. Los estados sin esa elección salen sin dato.
+ */
+export async function regionesPorEstado(tenantId: string, eleccion: Eleccion): Promise<FilaRegion[]> {
+  const electoral = await sinTenant<Omit<FilaRegion, 'peticiones' | 'ciudadanos' | 'con_telefono' | 'edades'>[]>`
+    with base as (
+      select s.id as seccion_id, e.clave, e.nombre, s.lista_nominal
+      from secciones s join estados e on e.id = s.estado_id
+    ),
+    votos as (
+      select b.clave, r.partido, sum(r.votos)::bigint as votos
+      from base b
+      join resultados_historicos r on r.seccion_id = b.seccion_id
+      where r.anio = ${eleccion.anio} and r.eleccion = ${eleccion.eleccion}
+      group by 1, 2
+    ),
+    ordenados as (
+      select clave, partido, votos,
+             row_number() over (partition by clave order by votos desc) as lugar
+      from votos
+    ),
+    totales as (
+      select b.clave,
+             min(b.nombre) as nombre,
+             count(*)::int as secciones,
+             sum(${eleccion.anio === 2015 ? sinTenant`b.lista_nominal` : sinTenant`t.lista_nominal`})::bigint as lista_nominal,
+             coalesce(sum(t.total_votos), 0)::bigint as votos_totales
+      from base b
+      left join resultados_seccion_totales t
+        on t.seccion_id = b.seccion_id and t.anio = ${eleccion.anio} and t.eleccion = ${eleccion.eleccion}
+      group by b.clave
+    )
+    select t.clave,
+           t.nombre,
+           t.secciones,
+           t.lista_nominal::float8 as lista_nominal,
+           t.votos_totales::float8 as votos_totales,
+           case when t.lista_nominal > 0 and t.votos_totales > 0
+                then round((t.votos_totales::numeric / t.lista_nominal) * 100, 1)::float8
+                else null end as participacion,
+           p1.partido as ganador,
+           coalesce(p1.votos, 0)::float8 as votos_ganador,
+           p2.partido as segundo,
+           coalesce(p2.votos, 0)::float8 as votos_segundo,
+           case when t.votos_totales > 0 and p1.votos is not null
+                then round(((p1.votos - coalesce(p2.votos, 0))::numeric / t.votos_totales) * 100, 1)::float8
+                else null end as margen
+    from totales t
+    left join ordenados p1 on p1.clave = t.clave and p1.lugar = 1
+    left join ordenados p2 on p2.clave = t.clave and p2.lugar = 2
+    order by t.clave`
+
+  const propios = await conTenant(tenantId, (tx) =>
+    tx<{ clave: string; peticiones: number; ciudadanos: number }[]>`
+      select e.clave,
+             count(distinct p.id)::int as peticiones,
+             count(distinct ci.id)::int as ciudadanos
+      from secciones s
+      join estados e on e.id = s.estado_id
+      left join ciudadanos ci on ci.seccion_id = s.id
+      left join peticiones p on p.seccion_id = s.id
+      group by 1`)
+  const porClave = new Map(propios.map((p) => [p.clave, p]))
+
+  return electoral.map((e) => ({
+    ...e,
+    peticiones: porClave.get(e.clave)?.peticiones ?? 0,
+    ciudadanos: porClave.get(e.clave)?.ciudadanos ?? 0,
+    con_telefono: 0,
+    edades: {},
+  }))
+}

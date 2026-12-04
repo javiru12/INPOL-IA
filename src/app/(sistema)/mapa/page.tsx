@@ -3,8 +3,10 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { tenantDeLaPeticion } from '@/lib/sesion'
 import { elegirEleccion } from '@/lib/elecciones'
-import { eleccionesDelEstado } from '@/lib/elecciones-db'
-import { regionesConDatos, METRICAS, type Metrica, type Ambito } from './consultas'
+import { eleccionesDelEstado, eleccionesNacionales } from '@/lib/elecciones-db'
+import { vistaDeEstado } from '@/lib/vista-estado'
+import { SelectorEstado } from '@/components/selector-estado'
+import { regionesConDatos, regionesPorEstado, METRICAS, type Metrica, type Ambito } from './consultas'
 import { LienzoMapa } from './lienzo'
 import { Pagina, Indicador } from '@/components/pagina'
 import { colorDePartido, nombreDePartido } from '@/lib/escalas'
@@ -36,9 +38,14 @@ export default async function MapaTerritorial({
   const metrica: Metrica =
     (METRICAS.find((m) => m.valor === texto(sp.metrica))?.valor as Metrica) ?? 'peticiones'
 
-  const disponibles = await eleccionesDelEstado(tenant.estado_id)
+  const vista = await vistaDeEstado(tenant, texto(sp.estado))
+  // Plaza nacional sin estado elegido: un mapa de México con una región por estado.
+  const porEstado = vista.nacional && !vista.estadoId
+  const disponibles = porEstado ? await eleccionesNacionales() : await eleccionesDelEstado(vista.estadoId)
   const eleccion = elegirEleccion(disponibles, texto(sp.eleccion))
-  const regiones = await regionesConDatos(tenant.id, tenant.estado_id, ambito, eleccion)
+  const regiones = porEstado
+    ? await regionesPorEstado(tenant.id, eleccion)
+    : await regionesConDatos(tenant.id, vista.estadoId, ambito, eleccion)
   const definicion = METRICAS.find((m) => m.valor === metrica)!
   const capa = AMBITOS.find((a) => a.valor === ambito)!
 
@@ -65,7 +72,16 @@ export default async function MapaTerritorial({
   })
 
   const enlace = (cambios: Record<string, string>) => {
-    const p = new URLSearchParams({ ambito, metrica, eleccion: eleccion.clave, ...cambios })
+    const p = new URLSearchParams({
+      ambito, metrica, eleccion: eleccion.clave,
+      ...(vista.nacional && vista.estadoClave ? { estado: vista.estadoClave } : {}),
+      ...cambios,
+    })
+    return `/mapa?${p.toString()}`
+  }
+  const enlaceEstado = (clave: string | null) => {
+    const p = new URLSearchParams({ metrica, eleccion: eleccion.clave })
+    if (clave) p.set('estado', clave)
     return `/mapa?${p.toString()}`
   }
 
@@ -74,7 +90,7 @@ export default async function MapaTerritorial({
       titulo="Mapa territorial"
       descripcion={definicion.ayuda}
       acciones={
-        <div className="flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-borde-fuerte)] p-0.5">
+        <div className={porEstado ? 'hidden' : 'flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--color-borde-fuerte)] p-0.5'}>
           {AMBITOS.map((a) => (
             <Link
               key={a.valor}
@@ -89,6 +105,10 @@ export default async function MapaTerritorial({
         </div>
       }
     >
+      {vista.nacional && (
+        <SelectorEstado estados={vista.estados} actual={vista.estadoClave} href={enlaceEstado} />
+      )}
+
       <div className="mb-3 flex flex-wrap items-center gap-2 text-[var(--text-menuda)]">
         <span className="rotulo">Elección</span>
         <span className="flex flex-wrap gap-1.5">
@@ -124,7 +144,7 @@ export default async function MapaTerritorial({
 
       <div className="franja">
         <Indicador
-          etiqueta={ambito === 'municipio' ? 'Municipios' : 'Distritos locales'}
+          etiqueta={porEstado ? 'Estados' : ambito === 'municipio' ? 'Municipios' : 'Distritos locales'}
           valor={regiones.length}
           pie={`${totales.conPeticiones} con peticiones capturadas`}
         />
@@ -143,7 +163,7 @@ export default async function MapaTerritorial({
 
       <div className="mt-6 grid gap-4 xl:grid-cols-[1.6fr_1fr] xl:items-start">
         <LienzoMapa
-          archivo={archivoDeMapa(tenant.estado_clave, capa.capa) ?? ''}
+          archivo={porEstado ? 'mexico-estados.json' : (archivoDeMapa(vista.estadoClave, capa.capa) ?? '')}
           regiones={regiones}
           metrica={metrica}
           unidad={definicion.unidad}
@@ -158,7 +178,7 @@ export default async function MapaTerritorial({
             <Tabla>
               <thead>
                 <tr>
-                  <th>{ambito === 'municipio' ? 'Municipio' : 'Distrito'}</th>
+                  <th>{porEstado ? 'Estado' : ambito === 'municipio' ? 'Municipio' : 'Distrito'}</th>
                   {metrica === 'ganador' ? (
                     <th>Ganó {eleccion.anio}</th>
                   ) : (

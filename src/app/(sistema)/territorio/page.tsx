@@ -11,7 +11,9 @@ import {
   type Orden,
 } from './consultas'
 import { elegirEleccion } from '@/lib/elecciones'
-import { eleccionesDelEstado } from '@/lib/elecciones-db'
+import { eleccionesDelEstado, eleccionesNacionales } from '@/lib/elecciones-db'
+import { vistaDeEstado } from '@/lib/vista-estado'
+import { SelectorEstado } from '@/components/selector-estado'
 import { Pagina, Indicador, Vacio } from '@/components/pagina'
 import { Filtros, Paginador } from '@/components/filtros'
 import { ParticipacionPorDistrito } from './grafica'
@@ -114,9 +116,12 @@ export default async function Territorio({
 
   // Sin estado asignado no hay territorio que enseñar: antes de esto, un
   // cliente de Chihuahua veía las secciones de Nuevo León.
-  const estadoId = tenant.estado_id
+  // Un cliente con estado propio ve solo el suyo; la plaza nacional elige uno con ?estado=.
+  const vista = await vistaDeEstado(tenant, texto(sp.estado))
+  const estadoId = vista.estadoId
+  const nacionalSinEstado = vista.nacional && !estadoId
 
-  const disponibles = await eleccionesDelEstado(estadoId)
+  const disponibles = nacionalSinEstado ? await eleccionesNacionales() : await eleccionesDelEstado(estadoId)
   const eleccion = elegirEleccion(disponibles, filtros.eleccion)
   const consultaFiltros = { ...filtros, eleccion: eleccion.clave }
 
@@ -159,6 +164,23 @@ export default async function Territorio({
       titulo="Territorio"
       descripcion={`Sección por sección: lo que pide la gente contra cómo votó · ${eleccion.etiqueta}`}
     >
+      {vista.nacional && (
+        <SelectorEstado
+          estados={vista.estados}
+          actual={vista.estadoClave}
+          href={(clave) => {
+            const q = new URLSearchParams()
+            if (filtros.eleccion) q.set('eleccion', filtros.eleccion)
+            if (clave) q.set('estado', clave)
+            return `/territorio${q.toString() ? `?${q}` : ''}`
+          }}
+        />
+      )}
+      {nacionalSinEstado && (
+        <p className="mb-3 text-[var(--text-menuda)] text-[var(--color-tinta-2)]">
+          Esta es la plaza nacional. Elige un estado arriba para ver sus secciones.
+        </p>
+      )}
       <Filtros
         selectores={[
           {

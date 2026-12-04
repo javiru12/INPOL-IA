@@ -12,7 +12,7 @@ const NIVEL: Record<string, string> = {
  * estado no tiene archivo estático en `public/geo/` (los archivos estáticos
  * ganan: Next los entrega antes de llegar aquí).
  *
- * La cartografía es pública, pero cada cliente solo recibe la de su estado.
+ * La cartografía es pública, pero cada cliente solo recibe la de su estado (la plaza nacional, todas).
  */
 export async function GET(
   _peticion: Request,
@@ -25,7 +25,8 @@ export async function GET(
 
   const [tenant, sesion] = await Promise.all([tenantDeLaPeticion(), leerSesion()])
   if (!tenant || !sesion) return new Response('Sin sesión', { status: 401 })
-  if (tenant.estado_clave !== estado) return new Response('Sin acceso', { status: 403 })
+  // Un cliente con estado propio solo recibe el suyo; la plaza nacional (sin estado) recibe cualquiera.
+  if (tenant.estado_clave && tenant.estado_clave !== estado) return new Response('Sin acceso', { status: 403 })
 
   const filas = await sinTenant<{ clave: string; nombre: string | null; geometria: unknown }[]>`
     select clave, nombre, geometria

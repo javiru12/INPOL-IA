@@ -20,3 +20,15 @@ export async function eleccionesDelEstado(estadoId: string | null): Promise<Elec
     }),
   )
 }
+
+/** Elecciones con resultados en cualquier estado: para la vista nacional. */
+export async function eleccionesNacionales(): Promise<Eleccion[]> {
+  const filas = await sinTenant<{ anio: number; eleccion: string }[]>`
+    select anio, eleccion from resultados_seccion_totales group by anio, eleccion`
+  return ordenarElecciones(
+    filas.flatMap((f) => {
+      const e = eleccionDeClave(`${f.anio}-${f.eleccion}`)
+      return e ? [e] : []
+    }),
+  )
+}
