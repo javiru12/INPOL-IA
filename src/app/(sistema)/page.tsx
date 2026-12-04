@@ -10,6 +10,7 @@ import { Anillo } from '@/components/anillo'
 import { mesCorto, fechaCorta, cifra } from '@/lib/formato'
 import { Tabla } from '@/components/tabla'
 import { archivoDeMapa } from '@/lib/mapas'
+import { eleccionDe } from '@/lib/elecciones'
 
 const TONO_ESTATUS: Record<string, 'exito' | 'aviso' | 'alerta' | 'dato' | 'neutro'> = {
   Completada: 'exito',
@@ -232,7 +233,7 @@ export default async function Panel() {
                   </span>
                 </p>
                 <p className="mt-1 text-[var(--text-menuda)] text-[var(--color-tinta-3)]">
-                  Secciones donde la elección de 2015 se ganó por menos de 10 puntos
+                  Secciones donde la elección ({eleccionDe(undefined).etiqueta}) se ganó por menos de 10 puntos
                   {foco.secciones_disputadas > 0 &&
                     ` · ${foco.secciones_disputadas} secciones`}
                 </p>

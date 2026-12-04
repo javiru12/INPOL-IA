@@ -24,7 +24,10 @@ const FUENTES = [
   { anio: 2021, eleccion: 'diputado_federal', dir: 'DIPUTACIONES_FED_MR_2021', archivo: '2021_SEE_DIP_FED_MR_NAL_CAS.csv' },
 ]
 
-const sql = postgres(process.env.DATABASE_URL_ADMIN!, { max: 1 })
+// SOLO_ESTADOS=19,08 limita la carga a esos estados (claves INE).
+const SOLO = process.env.SOLO_ESTADOS?.split(',').map((e) => e.trim().padStart(2, '0'))
+
+const sql = postgres(process.env.DATABASE_URL_ADMIN!, { max: 1, connection: { statement_timeout: 0 } })
 
 const num = (v: string | undefined) => {
   const n = Number((v ?? '').trim().replace(/,/g, ''))
@@ -85,6 +88,7 @@ for (const { anio, eleccion, dir, archivo } of FUENTES) {
     const ent = String(num(v[iEnt])).padStart(2, '0')
     const sec = String(num(v[iSec])).padStart(4, '0')
     if (sec === '0000') { sinSeccion0++; continue }
+    if (SOLO && !SOLO.includes(ent)) continue
     const llave = ent + sec
     let a = porSeccion.get(llave)
     if (!a) porSeccion.set(llave, (a = { votos: new Map(), noReg: 0, nulos: 0, total: 0, lista: 0, mun: String(num(v[iMun])).padStart(3, '0') }))
@@ -139,8 +143,8 @@ for (const { anio, eleccion, dir, archivo } of FUENTES) {
   await sql.begin(async (tx) => {
     await tx`delete from resultados_historicos where anio = ${anio} and eleccion = ${eleccion}`
     await tx`delete from resultados_seccion_totales where anio = ${anio} and eleccion = ${eleccion}`
-    await insertaLotes(votos, 5000, (l) => tx`insert into resultados_historicos ${tx(l)}`)
     await insertaLotes(totales, 5000, (l) => tx`insert into resultados_seccion_totales ${tx(l)}`)
+    await insertaLotes(votos, 5000, (l) => tx`insert into resultados_historicos ${tx(l)}`)
   })
 
   const suma = totales.reduce((s, t) => s + t.total_votos, 0)

@@ -2,7 +2,8 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { tenantDeLaPeticion } from '@/lib/sesion'
-import { ELECCIONES, eleccionDe } from '@/lib/elecciones'
+import { elegirEleccion } from '@/lib/elecciones'
+import { eleccionesDelEstado } from '@/lib/elecciones-db'
 import { regionesConDatos, METRICAS, type Metrica, type Ambito } from './consultas'
 import { LienzoMapa } from './lienzo'
 import { Pagina, Indicador } from '@/components/pagina'
@@ -35,7 +36,8 @@ export default async function MapaTerritorial({
   const metrica: Metrica =
     (METRICAS.find((m) => m.valor === texto(sp.metrica))?.valor as Metrica) ?? 'peticiones'
 
-  const eleccion = eleccionDe(texto(sp.eleccion))
+  const disponibles = await eleccionesDelEstado(tenant.estado_id)
+  const eleccion = elegirEleccion(disponibles, texto(sp.eleccion))
   const regiones = await regionesConDatos(tenant.id, tenant.estado_id, ambito, eleccion)
   const definicion = METRICAS.find((m) => m.valor === metrica)!
   const capa = AMBITOS.find((a) => a.valor === ambito)!
@@ -90,7 +92,7 @@ export default async function MapaTerritorial({
       <div className="mb-3 flex flex-wrap items-center gap-2 text-[var(--text-menuda)]">
         <span className="rotulo">Elección</span>
         <span className="flex flex-wrap gap-1.5">
-          {ELECCIONES.map((e) => (
+          {disponibles.map((e) => (
             <Link
               key={e.clave}
               href={enlace({ eleccion: e.clave })}

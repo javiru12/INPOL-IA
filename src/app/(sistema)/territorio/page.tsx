@@ -10,7 +10,8 @@ import {
   POR_PAGINA,
   type Orden,
 } from './consultas'
-import { ELECCIONES, eleccionDe } from '@/lib/elecciones'
+import { elegirEleccion } from '@/lib/elecciones'
+import { eleccionesDelEstado } from '@/lib/elecciones-db'
 import { Pagina, Indicador, Vacio } from '@/components/pagina'
 import { Filtros, Paginador } from '@/components/filtros'
 import { ParticipacionPorDistrito } from './grafica'
@@ -111,17 +112,19 @@ export default async function Territorio({
     pagina: Number(texto(sp.pagina) ?? 1) || 1,
   }
 
-  const eleccion = eleccionDe(filtros.eleccion)
-
   // Sin estado asignado no hay territorio que enseñar: antes de esto, un
   // cliente de Chihuahua veía las secciones de Nuevo León.
   const estadoId = tenant.estado_id
 
+  const disponibles = await eleccionesDelEstado(estadoId)
+  const eleccion = elegirEleccion(disponibles, filtros.eleccion)
+  const consultaFiltros = { ...filtros, eleccion: eleccion.clave }
+
   const [r, prioritarias, porDistrito, catalogos] = estadoId
     ? await Promise.all([
-        listarSecciones(tenant.id, estadoId, filtros),
-        seccionesPrioritarias(tenant.id, estadoId, filtros),
-        participacionPorDistrito(estadoId, filtros),
+        listarSecciones(tenant.id, estadoId, consultaFiltros),
+        seccionesPrioritarias(tenant.id, estadoId, consultaFiltros),
+        participacionPorDistrito(estadoId, consultaFiltros),
         catalogosDeTerritorio(estadoId, filtros.municipio),
       ])
     : [
@@ -161,8 +164,8 @@ export default async function Territorio({
           {
             nombre: 'eleccion',
             etiqueta: 'Elección',
-            vacio: `Elección: ${ELECCIONES[0].etiqueta}`,
-            opciones: ELECCIONES.map((e) => ({ valor: e.clave, etiqueta: e.etiqueta })),
+            vacio: `Elección: ${elegirEleccion(disponibles, undefined).etiqueta}`,
+            opciones: disponibles.map((e) => ({ valor: e.clave, etiqueta: e.etiqueta })),
           },
           { nombre: 'municipio', etiqueta: 'Municipio', opciones: catalogos.municipios },
           { nombre: 'distrito', etiqueta: 'Distrito local', opciones: catalogos.distritos },

@@ -17,6 +17,8 @@ const [carpeta, catalogo] = process.argv.slice(2)
 if (!carpeta) throw new Error('Uso: cargar-computos.mts <carpeta> [catalogo_casillas.csv]')
 
 const ANIO = 2024
+// SOLO_ESTADOS=19,08 limita la carga a esos estados (claves INE).
+const SOLO = process.env.SOLO_ESTADOS?.split(',').map((e) => e.trim().padStart(2, '0'))
 const ELECCIONES = [
   { eleccion: 'diputado_federal', archivo: 'DIP_FED/DIP_FED_2024.csv' },
   { eleccion: 'presidente', archivo: 'PRES/PRES_2024.csv' },
@@ -50,6 +52,7 @@ if (catalogo) {
     if (!l.trim()) continue
     const v = l.split('|')
     const ent = limpia(v[cols.indexOf('ID_ENTIDAD')])
+    if (SOLO && !SOLO.includes(ent.padStart(2, '0'))) continue
     const llave = ent + limpia(v[cols.indexOf('SECCION')])
     if (secciones.has(llave) || faltantes.has(llave)) continue
     faltantes.set(llave, {
@@ -102,6 +105,7 @@ for (const { eleccion, archivo } of ELECCIONES) {
   for (const linea of lineas.slice(iEnc + 1)) {
     if (!linea.trim()) continue
     const v = linea.split('|')
+    if (SOLO && !SOLO.includes(limpia(v[iEnt]).padStart(2, '0'))) continue
     const llave = limpia(v[iEnt]) + limpia(v[iSec])
     let a = porSeccion.get(llave)
     if (!a) porSeccion.set(llave, (a = { votos: new Map(), noReg: 0, nulos: 0, total: 0, lista: 0 }))

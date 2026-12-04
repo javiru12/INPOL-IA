@@ -2,7 +2,8 @@ import 'server-only'
 import { conTenant } from '@/lib/db'
 import { zonaDeEstado } from '@/lib/zona'
 import { ESTATUS_TERMINALES } from '@/lib/peticiones'
-import { ANIO, fuerzaSql } from '@/lib/electoral'
+import { fuerzaSql } from '@/lib/electoral'
+import { eleccionDe } from '@/lib/elecciones'
 
 export type ResumenPanel = {
   porMunicipio: { clave: string; nombre: string; peticiones: number }[]
@@ -164,13 +165,14 @@ export async function focoElectoral(
 
   return conTenant(tenantId, async (tx) => {
     const fuerza = fuerzaSql(tx)
+    const foco = eleccionDe(undefined)
 
     const margen = tx`
       with fuerzas as (
         select r.seccion_id, ${fuerza} as fza, sum(r.votos)::int as votos
         from resultados_historicos r
         join secciones s on s.id = r.seccion_id and s.estado_id = ${estadoId}
-        where r.anio = ${ANIO} and r.eleccion = 'gobernador'
+        where r.anio = ${foco.anio} and r.eleccion = ${foco.eleccion}
         group by 1, 2),
       lugar as (
         select seccion_id, votos,
@@ -182,7 +184,7 @@ export async function focoElectoral(
         from lugar g1
         left join lugar g2 on g2.seccion_id = g1.seccion_id and g2.n = 2
         join resultados_seccion_totales t
-          on t.seccion_id = g1.seccion_id and t.anio = ${ANIO} and t.eleccion = 'gobernador'
+          on t.seccion_id = g1.seccion_id and t.anio = ${foco.anio} and t.eleccion = ${foco.eleccion}
         where g1.n = 1)`
 
     const [[totales], distritos] = await Promise.all([
